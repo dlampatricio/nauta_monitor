@@ -142,7 +142,7 @@ docker compose logs nauta-monitor --tail 20    # última línea de saldo
 - Zona horaria configurable con `TZ` (por defecto `America/Havana`).
 - Logs del contenedor rotan automáticamente (`json-file`, máx 10 MiB × 3).
 
-### Controlar el monitor desde el plugin
+### Controlar el monitor y el acceso a Internet desde el plugin
 
 Instala los comandos en un entorno de herramientas de usuario (Arch protege el
 Python del sistema; no uses `pip --system`):
@@ -158,7 +158,12 @@ y comentarios existentes. Si ese archivo no tenía valores de tarifa o intervalo
 se usan los defaults ya definidos por el monitor; el helper no los vuelve a
 declarar. El archivo queda con permisos `600` dentro de un directorio `700`.
 
-El widget ofrece iniciar, detener, consultar, cambiar o eliminar credenciales.
+El widget separa **Acceso a Internet** del **Monitor de cuenta**. Desde el primer
+apartado puedes conectar o desconectar la sesión Nauta, y consultar el progreso
+en el terminal integrado. El servicio intenta iniciar la sesión automáticamente
+cada vez que arranca; si la WiFi o el portal aún no responden, reintenta cada
+cinco minutos mientras el monitor siga activo. El segundo apartado conserva los
+controles del monitor (iniciar, detener, consultar, cambiar o eliminar credenciales).
 La contraseña no se muestra después de guardarla y se entrega al helper por
 stdin, nunca como argumento del proceso.
 
@@ -207,9 +212,25 @@ El signo `!` indica que los datos están desactualizados o que falló la última
 consulta; el panel conserva el estado del servicio y su registro de actividad.
 
 Esta integración es para **Omarchy y el monitor en el mismo equipo**. El widget
-lee un archivo local cada 30 segundos y al abrir el panel o pulsar **Volver a
-leer**. No habla con ETECSA, no necesita Docker para funcionar como visor y no
-lee credenciales. Los intervalos de consulta y speedtest siguen siendo del monitor.
+lee el estado de cuenta local cada 30 segundos y al abrir el panel o pulsar
+**Volver a leer**. Para el control de acceso usa `nauta-monitor-access`, que
+interactúa con el portal desde la conexión WiFi ETECSA del mismo equipo. El
+inicio/cierre de sesión requiere que las credenciales ya estén configuradas.
+Los intervalos de consulta y speedtest siguen siendo del monitor.
+
+El control consulta el formulario del portal en cada conexión y envía los campos
+de sesión que este devuelve; no usa `EtecsaQueryServlet` para iniciar sesión. El
+token y los identificadores necesarios para desconectar se guardan en
+`$XDG_STATE_HOME/nauta-monitor/access.json` (o
+`~/.local/state/nauta-monitor/access.json`) con permisos privados. El botón
+**Desconectar** solo cierra una sesión iniciada y registrada por este plugin.
+Para evitar enviar credenciales a destinos publicados por páginas cautivas
+ajenas, el flujo exige HTTPS y limita formularios y redirecciones a
+`secure.etecsa.net:8443`. Este portal usa TLS antiguo y certificados que el
+cliente no puede validar de forma estándar; esa compatibilidad conserva la
+limitación de confianza TLS ya existente en el monitor. Úsalo en la red ETECSA
+esperada: validar el host no protege contra un intermediario que suplante ese
+mismo nombre de dominio.
 
 Desde la raíz del repo, en una sesión de Omarchy Shell (manifiesto v1; Omarchy
 4.5):

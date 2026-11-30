@@ -211,6 +211,12 @@ def test_parser_defaults_to_watch():
     assert args.speedtest_interval is None
     assert args.no_speedtest is False
     assert args.history is None
+    assert args.auto_connect is False
+
+
+def test_watch_parser_supports_automatic_navigation_login():
+    args = build_parser().parse_args(["watch", "--auto-connect"])
+    assert args.auto_connect is True
 
 
 def test_parser_status_options():
