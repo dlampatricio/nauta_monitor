@@ -31,7 +31,13 @@ Ui.BarWidget {
   property string controlMessage: ""
   property bool serviceRunning: false
   property string serviceState: ""
-  property string activityLog: ""
+  property bool accessConnected: false
+  property bool accessManaged: false
+  property double lastAccessCheckAt: 0
+  property string accessState: ""
+  property string accessResultMessage: ""
+  property string accessOutput: ""
+  property string serviceOutput: ""
   readonly property Ui.PluginBarApi pluginBar: bar as Ui.PluginBarApi
   readonly property string freshness: Snapshot.freshness(snapshot, now)
   readonly property var remainingSeconds: Snapshot.remainingSeconds(snapshot, now)
@@ -48,6 +54,7 @@ Ui.BarWidget {
     refresh()
     serviceState = strings.t("checkingService")
     runControl(["status"], "", "nauta-monitor-credentials")
+    runAccess("status")
     opened = true
     logProc.running = true
   }
@@ -67,6 +74,56 @@ Ui.BarWidget {
     controlProc.command = [executable || "nauta-monitor-service"].concat(args)
     controlProc.secret = secret || ""
     controlProc.running = true
+  }
+
+  function runAccess(action) {
+    if (accessProc.running) return
+    accessProc.command = ["nauta-monitor-access", action]
+    if (action !== "status") accessResultMessage = ""
+    if (action === "status") lastAccessCheckAt = Date.now()
+    if (action !== "status" || !accessState) {
+      accessState = strings.t(action === "connect" ? "accessConnecting"
+        : action === "disconnect" ? "accessDisconnecting" : "accessChecking")
+    }
+    accessProc.running = true
+  }
+
+  function appendAccessOutput(line) {
+    const combined = (accessOutput ? accessOutput + "\n" : "") + line
+    accessOutput = combined.length > 8000 ? combined.slice(-8000) : combined
+  }
+
+  function handleAccessLine(line) {
+    try {
+      const result = JSON.parse(line)
+      if (result.event === "progress") appendAccessOutput("$ " + result.message)
+      else if (result.event === "complete") {
+        accessConnected = result.connected === true
+        accessManaged = result.connected === true
+        accessResultMessage = strings.t(result.ok ? "operationComplete" : "accessFailed")
+        appendAccessOutput((result.ok ? "✓ " : "✗ ") + result.message)
+      } else if (result.event === "status") {
+        if (result.connected === null) {
+          accessConnected = false
+          accessState = strings.t("accessUnknown")
+        } else {
+          accessConnected = result.connected === true
+          accessState = strings.t(accessConnected ? "accessConnected" : "accessDisconnected")
+        }
+      } else if (result.event === "ownership") {
+        accessManaged = result.session_registered === true
+        if (accessConnected && !accessManaged) accessState = strings.t("accessExternal")
+      }
+    } catch (_) {
+      appendAccessOutput(line)
+    }
+  }
+
+  function terminalText() {
+    const sections = []
+    if (accessOutput) sections.push(accessOutput)
+    if (serviceOutput) sections.push(serviceOutput)
+    return sections.join("\n\n") || strings.t("noActivity")
   }
 
   function saveCredentials() {
@@ -168,11 +225,27 @@ Ui.BarWidget {
   }
 
   Process {
+    id: accessProc
+    command: ["nauta-monitor-access", "status"]
+    stdout: SplitParser {
+      onRead: function(data) { root.handleAccessLine(data.trim()) }
+    }
+    stderr: SplitParser {
+      onRead: function(data) { root.appendAccessOutput("! " + data.trim()) }
+    }
+    onExited: {
+      if (command[1] !== "status") {
+        Qt.callLater(function() { root.runAccess("status") })
+      }
+    }
+  }
+
+  Process {
     id: logProc
     command: ["journalctl", "--user", "--unit", "nauta-monitor.service", "--lines", "40", "--no-pager", "--output=short-iso"]
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.activityLog = text.length > 12000 ? text.slice(-12000) : text
+      onStreamFinished: root.serviceOutput = text.length > 8000 ? text.slice(-8000) : text
     }
   }
 
@@ -204,7 +277,7 @@ Ui.BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "\uf124" // Icono de ubicación de Font Awesome (Nerd Fonts).
-    tooltipText: "Nauta Hogar"
+    tooltipText: "Nauta"
     labelText: root.vertical || root.hoursText === "—" ? ""
       : root.hoursText + (root.freshness === "fresh" ? "" : " !")
     fixedWidth: root.vertical ? -1 : Math.ceil(slotSize
@@ -231,8 +304,8 @@ Ui.BarWidget {
     anchorItem: button
     open: root.opened
     focusTarget: loadedContent
-    contentWidth: fittedContentWidth(Commons.Style.space(340))
-    contentHeight: fittedContentHeight(loadedContentHeight, Commons.Style.space(520))
+    contentWidth: fittedContentWidth(Commons.Style.space(400))
+    contentHeight: fittedContentHeight(loadedContentHeight, Commons.Style.space(600))
 
     content: Ui.PanelKeyCatcher {
       anchors.fill: parent
@@ -249,12 +322,52 @@ Ui.BarWidget {
 
         Detail {
           title: true
-          text: "Nauta Hogar"
+          text: strings.t("internetAccess")
+          font.bold: true
+        }
+        Detail { text: root.accessState }
+        Detail {
+          text: root.accessResultMessage
+          visible: root.accessResultMessage !== ""
+        }
+        Detail { text: strings.t("autoConnectInfo") }
+        GridLayout {
+          width: parent.width
+          columns: 2
+          columnSpacing: Commons.Style.space(8)
+          rowSpacing: Commons.Style.space(6)
+          Ui.Button {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            fontSize: Commons.Style.space(12)
+            text: strings.t("connect")
+            enabled: !accessProc.running && !root.accessConnected && root.credentialsConfigured
+            onClicked: root.runAccess("connect")
+          }
+          Ui.Button {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            fontSize: Commons.Style.space(12)
+            text: strings.t("disconnect")
+            enabled: !accessProc.running && root.accessManaged
+            onClicked: root.runAccess("disconnect")
+          }
+        }
+
+        Rectangle {
+          width: parent.width
+          height: 1
+          color: Commons.Color.foreground
+          opacity: 0.18
+        }
+
+        Detail {
+          title: true
+          text: strings.t("accountMonitor")
           font.bold: true
         }
         Detail { text: strings.t("hours").arg(root.hoursText) }
         Detail { text: strings.t(root.freshness) }
-
         Detail { text: root.serviceState }
         Detail { text: root.controlMessage; visible: root.controlMessage !== "" }
 
@@ -263,6 +376,11 @@ Ui.BarWidget {
           spacing: Commons.Style.space(6)
           visible: root.editingCredentials || !root.credentialsConfigured
 
+          Detail {
+            title: true
+            text: strings.t("credentials")
+            font.bold: true
+          }
           TextField {
             id: usernameInput
             width: parent.width
@@ -365,10 +483,16 @@ Ui.BarWidget {
           }
         }
 
+        Detail {
+          title: true
+          text: strings.t("terminal")
+          font.bold: true
+        }
+
         Flickable {
           id: activityLogView
           width: parent.width
-          height: Commons.Style.space(144)
+          height: Commons.Style.space(190)
           contentWidth: width
           contentHeight: activityLogText.height
           clip: true
@@ -376,6 +500,7 @@ Ui.BarWidget {
           flickableDirection: Flickable.VerticalFlick
           interactive: contentHeight > height
           ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
 
           TextArea {
             id: activityLogText
@@ -387,7 +512,7 @@ Ui.BarWidget {
             font.pixelSize: Commons.Style.space(12)
             width: activityLogView.width
             height: Math.max(implicitHeight, activityLogView.height)
-            text: root.activityLog || strings.t("noActivity")
+            text: root.terminalText()
           }
         }
 
@@ -411,6 +536,9 @@ Ui.BarWidget {
     repeat: true
     onTriggered: {
       if (!controlProc.running) root.runControl(["status"])
+      if (!accessProc.running && Date.now() - root.lastAccessCheckAt >= 60000) {
+        root.runAccess("status")
+      }
       if (!logProc.running) logProc.running = true
     }
   }

@@ -60,10 +60,13 @@ test("widget shows a local countdown without account metadata", () => {
   assert.doesNotMatch(qml, /strings\.t\("(updated|balance|account)"\)/);
 });
 
-test("the activity log has its own six-line scrolling viewport", () => {
+test("the access and service terminal has its own enlarged scrolling viewport", () => {
   const qml = readFileSync(resolve(__dirname, "../../nauta_monitor/platform/linux/omarchy/BarWidget.qml"), "utf8");
-  assert.match(qml, /contentHeight: fittedContentHeight\(loadedContentHeight, Commons\.Style\.space\(520\)\)/);
-  assert.match(qml, /id: activityLogView[\s\S]*?height: Commons\.Style\.space\(144\)/);
+  assert.match(qml, /contentHeight: fittedContentHeight\(loadedContentHeight, Commons\.Style\.space\(600\)\)/);
+  assert.match(qml, /id: activityLogView[\s\S]*?height: Commons\.Style\.space\(190\)/);
   assert.match(qml, /id: activityLogView[\s\S]*?ScrollBar\.vertical: ScrollBar \{ policy: ScrollBar\.AsNeeded \}/);
+  assert.match(qml, /id: accessProc[\s\S]*?stdout: SplitParser/);
+  assert.match(qml, /text: strings\.t\("internetAccess"\)/);
+  assert.match(qml, /text: strings\.t\("accountMonitor"\)/);
   assert.doesNotMatch(qml, /Flickable\s*\{\s*anchors\.fill: parent/);
 });

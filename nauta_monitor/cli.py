@@ -174,6 +174,10 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--no-speedtest", action="store_true", help="Desactiva las pruebas de velocidad.")
     watch.add_argument("--history", default=None, help="Ruta del archivo de historial.")
     watch.add_argument("--snapshot", default=None, help="Publica el último estado en este archivo JSON.")
+    watch.add_argument(
+        "--auto-connect", action="store_true",
+        help="Inicia la sesión de navegación Nauta al arrancar el monitor.",
+    )
 
     init = subparsers.add_parser("init", help="Asistente interactivo para crear config.toml.")
     init.add_argument("--force", action="store_true", help="Sobrescribir config.toml existente.")
@@ -181,7 +185,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="Diagnóstico de configuración, red y conectividad.")
 
     # Sin subcomando se ejecuta `watch`, así que su namespace necesita las mismas opciones.
-    parser.set_defaults(interval=None, speedtest_interval=None, no_speedtest=False, history=None, snapshot=None)
+    parser.set_defaults(
+        interval=None, speedtest_interval=None, no_speedtest=False, history=None, snapshot=None,
+        auto_connect=False,
+    )
 
     return parser
 
@@ -539,6 +546,14 @@ def command_watch(config: Config, args: argparse.Namespace) -> int:
     ):
         state.history.append((float(state.last_saldo_success_at), state.hours))
 
+    auto_connected = not args.auto_connect
+    last_auto_connect_attempt = 0.0
+    if args.auto_connect:
+        from nauta_monitor.platform.linux.access_control import connect
+
+        auto_connected = connect(args.config, lambda message: out.print(f"[Acceso Nauta] {message}"))
+        last_auto_connect_attempt = time.monotonic()
+
     update_saldo()
     state.last_saldo_at = time.time()
     if speedtest_interval > 0:
@@ -560,6 +575,14 @@ def command_watch(config: Config, args: argparse.Namespace) -> int:
         with live_ctx:
             while True:
                 now = time.time()
+                monotonic_now = time.monotonic()
+                if args.auto_connect and not auto_connected and monotonic_now - last_auto_connect_attempt >= 300:
+                    from nauta_monitor.platform.linux.access_control import connect
+
+                    auto_connected = connect(
+                        args.config, lambda message: out.print(f"[Acceso Nauta] {message}")
+                    )
+                    last_auto_connect_attempt = monotonic_now
                 if now - state.last_saldo_at >= saldo_interval:
                     state.last_saldo_at = now
                     update_saldo()

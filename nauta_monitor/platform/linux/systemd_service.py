@@ -62,10 +62,10 @@ def _install_service() -> int:
 
     command = " ".join(quote(arg) for arg in (
         str(executable), "--config", str(config), "watch",
-        "--no-speedtest", "--history", str(history), "--snapshot", str(snapshot),
+        "--no-speedtest", "--auto-connect", "--history", str(history), "--snapshot", str(snapshot),
     ))
     unit = (
-        "[Unit]\nDescription=Nauta Hogar balance monitor\n"
+        "[Unit]\nDescription=Nauta navigation monitor and access\n"
         "After=network-online.target\nWants=network-online.target\n\n"
         "[Service]\nType=simple\n"
         f"ExecStart={command}\n"

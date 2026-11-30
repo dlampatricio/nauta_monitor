@@ -4,14 +4,14 @@
   "name": "Nauta Monitor",
   "version": "1.0.0",
   "author": "Nauta Monitor",
-  "description": "Shows the latest local Nauta Hogar balance",
+  "description": "Controls Nauta internet access and shows account status",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "Nauta Monitor",
-    "description": "Nauta Hogar balance and estimated hours",
+    "description": "Nauta navigation controls, balance and estimated hours",
     "category": "Info",
     "defaultSection": "right",
     "allowMultiple": false

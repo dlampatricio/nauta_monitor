@@ -23,6 +23,7 @@ dev = ["pytest>=8"]
 [project.scripts]
 nauta-monitor = "nauta_monitor.cli:main"
 nauta-monitor-service = "nauta_monitor.platform.linux.systemd_service:main"
+nauta-monitor-access = "nauta_monitor.platform.linux.access_control:main"
 nauta-monitor-credentials = "nauta_monitor.security.credentials:main"
 
 [tool.setuptools.packages.find]
